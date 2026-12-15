@@ -12,9 +12,52 @@ A replayed SendToUser with the same tool id is kept once. A user line whose stor
 
 How the finished notes move is in [docs/TRANSPORT.md](docs/TRANSPORT.md). Pick one method. Do not paste a key into chat.
 
+## Install
+
+```bash
+pip install git+https://github.com/rickkeller/grokbotscribe
+```
+
+That install exposes the console script `grokbotscribe-night`.
+
+## Run nightly
+
+One invocation is one local day and one vault. Pass each bot as `--bot slug=path.json`. Repeat the flag for every bot that day. The JSON file is that bot's full projection. There is no slug refusal in this command. Which vault a slug uses is your configuration. The default vault name is `primary`.
+
+```bash
+grokbotscribe-night \
+  --day 2026-12-12 \
+  --bot assistant=assistant.json \
+  --bot helper=helper.json \
+  --staging ./staging \
+  --tz America/New_York \
+  --vault primary \
+  --sender You
+```
+
+Flags:
+
+- `--day` (required): `YYYY-MM-DD`
+- `--bot` (repeatable): `slug=path.json`
+- `--staging`: default `./staging`
+- `--tz`: default the system zone, or UTC when that name cannot be read
+- `--vault`: default `primary`
+- `--sender`: default `You`
+
+Each bot prints `kept`, `written`, and `refetch` on stderr. On success the last stdout line is the pull-file path for that day.
+
+Exit codes:
+
+- `0`: the pull file is ready
+- `2`: no records, or no pull file
+- `3`: the upload gate flagged the written note
+- `4`: the pull file is ready, and at least one position still needs a re-fetch
+
+Do not upload on exit 3 or 4. A re-fetch uses the same day and `position=` for each listed position.
+
 ## Tests
 
-This tree is not a packaged install. From the checkout:
+From the checkout:
 
 ```bash
 PYTHONPATH=src python3 -m pytest

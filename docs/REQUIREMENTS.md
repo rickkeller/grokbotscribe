@@ -18,6 +18,8 @@ Visible user text and the user-visible reply are kept. Hidden prompts, thinking,
 
 `python -m grokbotscribe.preflight` checks the same always-on card pass before an upload. A digit run that fails that check is left alone. There is no second length rule. Exit 0 means the text would not change. Exit 3 means do not upload.
 
+`grokbotscribe-night` is the packaged entry point for one local day. It renders each named bot, merges the vault you pass, and prints the pull-file path. It does not refuse a slug. Host names and the schedule stay outside the package.
+
 Narrow redaction always runs. Broad redaction, for email addresses, phone numbers, and long numbers, is opt-in.
 
 ## Moving the notes
