@@ -12,6 +12,12 @@ A replayed SendToUser with the same tool id is kept once. A user line whose stor
 
 How the finished notes move is in [docs/TRANSPORT.md](docs/TRANSPORT.md). Pick one method. Do not paste a key into chat.
 
+## Install as a Grok Bot
+
+Add the published template: https://x.ai/bot/nhToyoI1lVSaFmpS89g1P
+
+Adding the template gives you a bot that asks a few setup questions, installs grokbotscribe, and creates the nightly archive routine and an optional weekly grok.com export routine. The grok.com export download is a manual click on the emailed link; see [TRANSPORT.md](docs/TRANSPORT.md).
+
 ## Install
 
 ```bash
