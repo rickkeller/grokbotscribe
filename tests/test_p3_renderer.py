@@ -285,3 +285,75 @@ def test_question_prompt_and_options_are_kept(tmp_path: Path) -> None:
     assert "Card prompt" in text
     assert "- Yes" in text
     assert "- No" in text
+
+
+def _send(position: int, content: str, tool_id: str) -> dict:
+    return {
+        "role": "assistant",
+        "position": position,
+        "content": [
+            {
+                "type": "tool_use",
+                "id": tool_id,
+                "name": "SendToUser",
+                "input": {"content": content},
+            }
+        ],
+    }
+
+
+def test_replays_of_one_send_to_user_are_kept_once(tmp_path: Path) -> None:
+    tool_id = "toolu_017rqreplay"
+    result = _render(
+        tmp_path,
+        [
+            _user(150, "night check"),
+            _send(156, "one reply", tool_id),
+            _send(161, "one reply", tool_id),
+        ],
+        bot_slug="scout",
+    )
+    text = result.path.read_text(encoding="utf-8")
+    assert text.count("one reply") == 1
+    assert "^gbs-scout-156" in text
+    assert "^gbs-scout-161" not in text
+    assert any(f"duplicate tool_use {tool_id} position 161" in line for line in result.log)
+
+
+def test_unopened_user_query_is_logged_and_parsed_when_safe(tmp_path: Path) -> None:
+    safe = {
+        "role": "user",
+        "position": 18,
+        "content": [{"type": "text", "text": f"{STAMP}\nkeep this line\n</user_query>"}],
+    }
+    unsafe = {
+        "role": "user",
+        "position": 19,
+        "content": [
+            {
+                "type": "text",
+                "text": f"{STAMP}\n<memory_context>nope</memory_context>\n</user_query>",
+            }
+        ],
+    }
+    hidden = {
+        "role": "user",
+        "position": 21,
+        "content": [
+            {
+                "type": "text",
+                "text": f"{STAMP}\n[GROK_BOT_HIDDEN_PROMPT] routine only\n</user_query>",
+            }
+        ],
+    }
+    result = _render(tmp_path, [safe, unsafe, hidden, _reply(22, "bot only")])
+    text = result.path.read_text(encoding="utf-8")
+    assert "keep this line" in text
+    assert "^gbs-assistant-18" in text
+    assert "nope" not in text
+    assert "routine only" not in text
+    assert "bot only" in text
+    assert any("unopened user_query position 18" in line for line in result.log)
+    assert any("unopened user_query position 19" in line for line in result.log)
+    assert any("dropped unsafe unopened position 19" in line for line in result.log)
+    assert any("dropped hidden position 21" in line for line in result.log)

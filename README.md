@@ -6,6 +6,10 @@ Local renderer for Grok Bot daily notes. It is not a downloader, and it is not G
 
 Default folder names are `primary` and `other`. Pass your own names if those are not the folders you use.
 
+A replayed SendToUser with the same tool id is kept once. A user line whose stored text has a closing user_query tag and no opening tag is logged, and it is kept only when the text before that tag has no other tags.
+
+`python -m grokbotscribe.preflight` is the upload gate. It uses the same always-on card check. A digit run that fails that check is left alone. There is no second length rule. Exit 0 means the text would not change. Exit 3 means do not upload.
+
 How the finished notes move is in [docs/TRANSPORT.md](docs/TRANSPORT.md). Pick one method. Do not paste a key into chat.
 
 ## Tests

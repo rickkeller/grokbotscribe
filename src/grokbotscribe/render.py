@@ -82,6 +82,7 @@ def render_day(
     log: list[str] = []
     refetch: list[int] = []
     seen_turns: set[str] = set()
+    seen_tools: set[str] = set()
     for message in messages:
         role = message.get("role")
         position = int(message.get("position"))
@@ -89,7 +90,7 @@ def render_day(
         stamped = _timestamp_in(parts, zone)
         if role == "user" and stamped is not None and not _is_agent(parts):
             clock = stamped
-        visible, truncated = _visible_parts(role, parts, log, position)
+        visible, truncated = _visible_parts(role, parts, log, position, seen_tools)
         if truncated:
             # The projection is the whole chat. Return a re-fetch only for this day.
             placed = clock.astimezone(zone).date().isoformat() if clock is not None else None
@@ -282,8 +283,48 @@ def _question_text(payload: dict) -> str:
     return "\n".join(lines).strip()
 
 
+def _query_bodies(text: str, log: list[str], position: int) -> list[str]:
+    """Return user_query bodies. A closing tag with no opening tag is logged."""
+    if "<user_query>" in text:
+        return _USER_QUERY.findall(text)
+    if "</user_query>" not in text:
+        return []
+    log.append(f"unopened user_query position {position}")
+    if text.count("</user_query>") != 1:
+        log.append(f"dropped unsafe unopened position {position}")
+        return []
+    head = text.split("</user_query>", 1)[0]
+    residue = _TIMESTAMP.sub("", head)
+    if "<" in residue or ">" in residue:
+        log.append(f"dropped unsafe unopened position {position}")
+        return []
+    return [head]
+
+
+def _keep_user_body(
+    body: str, log: list[str], position: int
+) -> tuple[str, str | None] | None:
+    if _omitted(body):
+        return None
+    if any(marker in body for marker in _HIDDEN):
+        log.append(f"dropped hidden position {position}")
+        return None
+    cleaned, turn_id = _clean_user(_TIMESTAMP.sub("", body).strip())
+    if not cleaned:
+        log.append(f"dropped timestamp-only position {position}")
+        return None
+    if cleaned.startswith("Automation"):
+        log.append(f"dropped automation position {position}")
+        return None
+    return cleaned, turn_id
+
+
 def _visible_parts(
-    role: object, parts: list[dict], log: list[str], position: int
+    role: object,
+    parts: list[dict],
+    log: list[str],
+    position: int,
+    seen_tools: set[str],
 ) -> tuple[list[tuple[str, str | None]], bool]:
     if role == "user":
         if _is_agent(parts):
@@ -296,24 +337,20 @@ def _visible_parts(
             if _omitted(text):
                 truncated = True
                 continue
-            if "<memory_context>" in text and "<user_query>" not in text:
+            if (
+                "<memory_context>" in text
+                and "<user_query>" not in text
+                and "</user_query>" not in text
+            ):
                 log.append(f"dropped memory position {position}")
                 continue
-            for body in _USER_QUERY.findall(text):
+            for body in _query_bodies(text, log, position):
                 if _omitted(body):
                     truncated = True
                     continue
-                if any(marker in body for marker in _HIDDEN):
-                    log.append(f"dropped hidden position {position}")
-                    continue
-                cleaned, turn_id = _clean_user(_TIMESTAMP.sub("", body).strip())
-                if not cleaned:
-                    log.append(f"dropped timestamp-only position {position}")
-                    continue
-                if cleaned.startswith("Automation"):
-                    log.append(f"dropped automation position {position}")
-                    continue
-                queries.append((cleaned, turn_id))
+                kept = _keep_user_body(body, log, position)
+                if kept is not None:
+                    queries.append(kept)
         return queries, truncated
     if role != "assistant":
         return [], False
@@ -332,6 +369,12 @@ def _visible_parts(
         name = part.get("name")
         if name not in {"SendToUser", "SendQuestion"}:
             continue
+        tool_id = part.get("id")
+        if isinstance(tool_id, str) and tool_id:
+            if tool_id in seen_tools:
+                log.append(f"duplicate tool_use {tool_id} position {position}")
+                continue
+            seen_tools.add(tool_id)
         payload, cut = _payload(part.get("input"))
         if cut:
             truncated = True
