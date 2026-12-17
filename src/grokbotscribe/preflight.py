@@ -20,11 +20,11 @@ The nightly caller stays outside this package. It should run
 then drop its own digit rule and its own assignment scan. Host paths and
 the schedule stay in that caller.
 
-``--mask`` is the private vault path. It rewrites each named file, keeps
-the label, replaces the value with the redaction marker, skips a value
-that is already that marker, and prints one stderr line per mask:
-``mask <pattern> line <n>``. It does not print the value. Exit 0 means
-upload. Do not pass ``--mask`` on a publish path.
+``--mask`` rewrites each named file, keeps the label, replaces the value
+with the redaction marker, skips a value that is already that marker, and
+prints one stderr line per mask: ``mask <pattern> line <n>``. It does not
+print the value. Exit 0 means upload. Do not pass ``--mask`` on a publish
+path. ``grokbotscribe-night`` masks by default. ``--strict`` is the stop.
 """
 
 from __future__ import annotations
@@ -66,6 +66,19 @@ def blocked(text: str) -> bool:
     return assignment_blocked(text) or narrow_text(text) != text
 
 
+def _first_hit(text: str) -> tuple[int, str] | None:
+    """First hit as (line, pattern name). The matched value is not returned."""
+    _masked, events = mask_sensitive(text)
+    if events:
+        name, line_no = events[0]
+        return line_no, name
+    if assignment_blocked(text):
+        return 1, "assignment"
+    if narrow_text(text) != text:
+        return 1, "library"
+    return None
+
+
 def _read_arg(arg: str) -> tuple[str | None, Path | None, int | None]:
     if arg == "-":
         return sys.stdin.read(), None, None
@@ -73,7 +86,10 @@ def _read_arg(arg: str) -> tuple[str | None, Path | None, int | None]:
     try:
         return path.read_text(encoding="utf-8"), path, None
     except (OSError, UnicodeError):
-        print(f"preflight: cannot read {path}", file=sys.stderr)
+        print(
+            f"preflight: cannot read {path}. Next: fix that file and rerun python -m grokbotscribe.preflight on it.",
+            file=sys.stderr,
+        )
         return None, path, EXIT_USAGE
 
 
@@ -85,7 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         args = args[1:]
     if not args or args[0] in {"-h", "--help"}:
         print(
-            "usage: python -m grokbotscribe.preflight [--mask] FILE ...",
+            "usage: python -m grokbotscribe.preflight [--mask] FILE ... "
+            "Next: pass at least one file.",
             file=sys.stderr,
         )
         return EXIT_USAGE
@@ -102,8 +119,15 @@ def main(argv: list[str] | None = None) -> int:
             for name, line_no in events:
                 print(f"mask {name} line {line_no}", file=sys.stderr)
             continue
-        if blocked(text):
-            print("preflight: blocked", file=sys.stderr)
+        hit = _first_hit(text)
+        if hit:
+            line_no, name = hit
+            where = path if path is not None else "stdin"
+            print(
+                f"preflight: blocked: {name} pattern at {where}:{line_no}; value not shown. "
+                f"Next: python -m grokbotscribe.preflight --mask {where}",
+                file=sys.stderr,
+            )
             return EXIT_BLOCKED
     return EXIT_OK
 

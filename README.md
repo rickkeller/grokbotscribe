@@ -2,13 +2,15 @@
 
 Local renderer for Grok Bot daily notes. It is not a downloader, and it is not GrokScribe.
 
+If `docs/delivery/` exists, that folder is the private execution record. Do not copy it. In that checkout, a clean scan of `.` is not the export check.
+
 `render_day` writes one bot's staging input. It does not write a vault tree. `merge_day` reads allowlisted staging folders only. The `other` folder is copied and is not mixed into the `primary` note. Every other allowlisted folder is combined into one note, one section per bot. A folder that is not allowlisted is skipped. The merge does not delete a file or remove a directory.
 
 Default folder names are `primary` and `other`. Pass your own names if those are not the folders you use.
 
 A replayed SendToUser with the same tool id is kept once. A user line whose stored text has a closing user_query tag and no opening tag is logged, and it is kept only when the text before that tag has no other tags.
 
-`python -m grokbotscribe.preflight` is the upload gate. It uses the same always-on card check. A digit run that fails that check is left alone. There is no second length rule. A labeled value on the same line is also a hit, unless that value is only the redaction marker. Exit 0 means the text would not change. Exit 3 means do not upload. `--mask` rewrites the file for a private vault run, logs the pattern and the line, and exits 0. Do not pass `--mask` when publishing.
+`python -m grokbotscribe.preflight` is the publish path. It does not rewrite the file. Exit 0 means the check would not change the file. Exit 3 means do not upload. A value that is only the redaction marker is not a hit. `grokbotscribe-night` masks by default: it rewrites a matched value, keeps the label, logs the pattern and the line, and exits 0. `--strict` stops with exit 3 and does not rewrite. `python -m grokbotscribe.preflight --mask FILE` rewrites that one file. Do not pass `--mask` on a publish path.
 
 How the finished notes move is in [docs/TRANSPORT.md](docs/TRANSPORT.md). Pick one method. Do not paste a key into chat.
 
@@ -49,17 +51,22 @@ Flags:
 - `--tz`: default the system zone, or UTC when that name cannot be read
 - `--vault`: default `primary`
 - `--sender`: default `You`
+- `--strict`: stop on a real hit and do not rewrite the note
 
-Each bot prints `kept`, `written`, and `refetch` on stderr. On success the last stdout line is the pull-file path for that day.
+Each bot prints `kept`, `written`, and `refetch` on stderr. A mask prints `mask <pattern> line <n>` with no value. On success the last stdout line is the pull-file path for that day.
 
 Exit codes:
 
-- `0`: the pull file is ready
-- `2`: no records, or no pull file
-- `3`: the upload gate flagged the written note
-- `4`: the pull file is ready, and at least one position still needs a re-fetch
+- `0`: the pull file is ready. A vault run rewrites a matched value to `[REDACTED]`, keeps the label, and leaves a value that is already `[REDACTED]`.
+- `2`: no records, a bad day or zone, a file that could not be read, or no pull file. The stderr line names the cause and the next command.
+- `3`: `--strict` was set and a real hit remains, or masking the note failed. Do not upload.
+- `4`: the pull file is ready, and at least one position still needs a re-fetch. Do not upload yet. Re-read each listed position whole and rerun the same day.
 
-Do not upload on exit 3 or 4. A re-fetch uses the same day and `position=` for each listed position.
+Upgrade an existing install after this is on the default branch. The package version is `0.1.1`:
+
+```bash
+pip install --upgrade git+https://github.com/rickkeller/grokbotscribe
+```
 
 ## Tests
 
