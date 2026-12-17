@@ -4,50 +4,104 @@ Card-shaped runs use the library Luhn check inside the always-on narrow
 pass. A digit run that fails that check is left alone. This module has no
 second digit-length rule.
 
-Exit 0: the always-on pass would not change the text.
-Exit 3: the always-on pass would change the text. Do not upload.
+Exit 0: the always-on pass would not change the text, and the assignment
+scan has no real hit.
+Exit 3: the always-on pass would change the text, or the assignment scan
+has a real hit. Do not upload.
 Exit 2: no file was named, or a file could not be read.
+
+The assignment scan is the nightly caller's labeled-value pattern. Spaces
+and tabs stay on one line, so a redaction marker on the next line is not
+this hit. A value that is only that marker, or starts with it, is not a
+hit. The always-on pass still blocks a real value it would change.
 
 The nightly caller stays outside this package. It should run
 ``python -m grokbotscribe.preflight`` on the same text it used to scan,
-then drop its own digit rule. Host paths and the schedule stay in that caller.
+then drop its own digit rule and its own assignment scan. Host paths and
+the schedule stay in that caller.
+
+``--mask`` is the private vault path. It rewrites each named file, keeps
+the label, replaces the value with the redaction marker, skips a value
+that is already that marker, and prints one stderr line per mask:
+``mask <pattern> line <n>``. It does not print the value. Exit 0 means
+upload. Do not pass ``--mask`` on a publish path.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
-from grokbotscribe.redaction import narrow_text
+from grokbotscribe.redaction import REDACTED, mask_sensitive, narrow_text
+
+# Spaces stay on one line. A marker on the following line is not this hit.
+_ASSIGNMENT = re.compile(
+    r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)[ \t]*[:=][ \t]*(\S{6,})"
+)
 
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
 
 
+def _assignment_value(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return raw[1:-1]
+    return raw
+
+
+def assignment_blocked(text: str) -> bool:
+    """True when a same-line labeled value is not the redaction marker."""
+    for match in _ASSIGNMENT.finditer(text):
+        value = _assignment_value(match.group(1))
+        if value == REDACTED or value.startswith(REDACTED):
+            continue
+        return True
+    return False
+
+
 def blocked(text: str) -> bool:
-    """True when the always-on pass would change the text."""
-    return narrow_text(text) != text
+    """True when the upload should stop."""
+    return assignment_blocked(text) or narrow_text(text) != text
+
+
+def _read_arg(arg: str) -> tuple[str | None, Path | None, int | None]:
+    if arg == "-":
+        return sys.stdin.read(), None, None
+    path = Path(arg)
+    try:
+        return path.read_text(encoding="utf-8"), path, None
+    except (OSError, UnicodeError):
+        print(f"preflight: cannot read {path}", file=sys.stderr)
+        return None, path, EXIT_USAGE
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    mask = False
+    if args and args[0] == "--mask":
+        mask = True
+        args = args[1:]
     if not args or args[0] in {"-h", "--help"}:
         print(
-            "usage: python -m grokbotscribe.preflight FILE ...",
+            "usage: python -m grokbotscribe.preflight [--mask] FILE ...",
             file=sys.stderr,
         )
         return EXIT_USAGE
     for arg in args:
-        if arg == "-":
-            text = sys.stdin.read()
-        else:
-            path = Path(arg)
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                print(f"preflight: cannot read {path}", file=sys.stderr)
-                return EXIT_USAGE
+        text, path, error = _read_arg(arg)
+        if error is not None or text is None:
+            return EXIT_USAGE
+        if mask:
+            masked, events = mask_sensitive(text)
+            if path is not None and masked != text:
+                path.write_text(masked, encoding="utf-8")
+            elif path is None and masked != text:
+                sys.stdout.write(masked)
+            for name, line_no in events:
+                print(f"mask {name} line {line_no}", file=sys.stderr)
+            continue
         if blocked(text):
             print("preflight: blocked", file=sys.stderr)
             return EXIT_BLOCKED

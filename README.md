@@ -8,7 +8,7 @@ Default folder names are `primary` and `other`. Pass your own names if those are
 
 A replayed SendToUser with the same tool id is kept once. A user line whose stored text has a closing user_query tag and no opening tag is logged, and it is kept only when the text before that tag has no other tags.
 
-`python -m grokbotscribe.preflight` is the upload gate. It uses the same always-on card check. A digit run that fails that check is left alone. There is no second length rule. Exit 0 means the text would not change. Exit 3 means do not upload.
+`python -m grokbotscribe.preflight` is the upload gate. It uses the same always-on card check. A digit run that fails that check is left alone. There is no second length rule. A labeled value on the same line is also a hit, unless that value is only the redaction marker. Exit 0 means the text would not change. Exit 3 means do not upload. `--mask` rewrites the file for a private vault run, logs the pattern and the line, and exits 0. Do not pass `--mask` when publishing.
 
 How the finished notes move is in [docs/TRANSPORT.md](docs/TRANSPORT.md). Pick one method. Do not paste a key into chat.
 
