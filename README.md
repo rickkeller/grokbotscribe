@@ -2,8 +2,6 @@
 
 Local renderer for Grok Bot daily notes. It is not a downloader, and it is not GrokScribe.
 
-If `docs/delivery/` exists, that folder is the private execution record. Do not copy it. In that checkout, a clean scan of `.` is not the export check.
-
 `render_day` writes one bot's staging input. It does not write a vault tree. `merge_day` reads allowlisted staging folders only. The `other` folder is copied and is not mixed into the `primary` note. Every other allowlisted folder is combined into one note, one section per bot. A folder that is not allowlisted is skipped. The merge does not delete a file or remove a directory.
 
 Default folder names are `primary` and `other`. Pass your own names if those are not the folders you use.
